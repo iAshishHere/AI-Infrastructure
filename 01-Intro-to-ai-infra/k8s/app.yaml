@@ -1,0 +1,65 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-app
+  namespace: ai-lab
+  labels:
+    app: llm-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: llm-app
+  template:
+    metadata:
+      labels:
+        app: llm-app
+    spec:
+      nodeSelector:
+        workload: app
+      containers:
+        - name: web
+          image: ai-infra-chat:0.1.0
+          imagePullPolicy: Never
+          env:
+            - name: OLLAMA_URL
+              value: http://ollama:11434
+            - name: MODEL_NAME
+              value: qwen2.5:0.5b
+          ports:
+            - name: http
+              containerPort: 8080
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llm-app
+  namespace: ai-lab
+spec:
+  selector:
+    app: llm-app
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

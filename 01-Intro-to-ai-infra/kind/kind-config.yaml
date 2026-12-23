@@ -1,0 +1,14 @@
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: ai-infra
+nodes:
+  - role: control-plane
+  - role: worker
+    labels:
+      workload: app
+  - role: worker
+    labels:
+      workload: inference
+    extraMounts:
+      - hostPath: /Users/Ashish.Kumar12/Desktop/AI-Infra/.kind-data/ollama
+        containerPath: /mnt/ollama

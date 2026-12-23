@@ -1,0 +1,109 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ollama
+  namespace: ai-lab
+  labels:
+    app: ollama
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ollama
+  template:
+    metadata:
+      labels:
+        app: ollama
+    spec:
+      nodeSelector:
+        workload: inference
+      initContainers:
+        - name: download-model
+          image: ollama/ollama:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              ollama serve &
+              server_pid=$!
+              trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+              until ollama list >/dev/null 2>&1; do sleep 2; done
+              ollama pull qwen2.5:0.5b
+          volumeMounts:
+            - name: model-data
+              mountPath: /root/.ollama
+            - name: kind-ca-bundle
+              mountPath: /etc/ssl/certs/ca-certificates.crt
+              readOnly: true
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              memory: 2Gi
+      containers:
+        - name: ollama
+          image: ollama/ollama:latest
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: OLLAMA_HOST
+              value: 0.0.0.0:11434
+            - name: OLLAMA_NUM_PARALLEL
+              value: "1"
+            - name: OLLAMA_MAX_LOADED_MODELS
+              value: "1"
+            - name: SSL_CERT_FILE
+              value: /etc/ssl/certs/ca-certificates.crt
+          ports:
+            - name: http
+              containerPort: 11434
+          volumeMounts:
+            - name: model-data
+              mountPath: /root/.ollama
+            - name: kind-ca-bundle
+              mountPath: /etc/ssl/certs/ca-certificates.crt
+              readOnly: true
+          resources:
+            requests:
+              cpu: "1"
+              memory: 2Gi
+            limits:
+              cpu: "4"
+              memory: 4Gi
+          startupProbe:
+            httpGet:
+              path: /api/tags
+              port: http
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            httpGet:
+              path: /api/tags
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/tags
+              port: http
+            periodSeconds: 20
+      volumes:
+        - name: model-data
+          persistentVolumeClaim:
+            claimName: ollama-models
+        - name: kind-ca-bundle
+          hostPath:
+            path: /etc/ssl/certs/ca-certificates.crt
+            type: File
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ollama
+  namespace: ai-lab
+spec:
+  selector:
+    app: ollama
+  ports:
+    - name: http
+      port: 11434
+      targetPort: http
